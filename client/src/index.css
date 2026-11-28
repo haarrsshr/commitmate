@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+@layer base {
+  html {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    color: #242424;
+    background-color: #FAFAF8;
+  }
+
+  .font-mono-meta {
+    font-family: 'Source Code Pro', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+}
