@@ -1,0 +1,13 @@
+name: Keep Render API Awake
+
+on:
+  schedule:
+    - cron: '*/14 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping CommitMate API health endpoint
+        run: curl -fsS --max-time 30 https://commitmate-api.onrender.com/api/health
