@@ -47,22 +47,22 @@ export function EditCommitmentModal({ commitment, onClose, onSave }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1B16]/40 p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="edit-commitment-title"
-        className="w-full max-w-lg rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xl"
+        className="w-full max-w-lg rounded-[6px] border border-[var(--line)] bg-[var(--bg)] p-6"
       >
-        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-          <h3 id="edit-commitment-title" className="text-lg font-semibold text-slate-900">
+        <div className="flex items-center justify-between border-b border-[var(--line)] pb-4">
+          <h3 id="edit-commitment-title" className="font-serif-editorial text-xl font-medium text-[var(--ink)]">
             Edit commitment
           </h3>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            className="rounded-[4px] p-1.5 text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -72,7 +72,7 @@ export function EditCommitmentModal({ commitment, onClose, onSave }) {
           <AlertBanner variant="error" message={error} />
 
           <div>
-            <label htmlFor="edit-title" className="mb-1.5 block text-sm font-medium text-slate-700">
+            <label htmlFor="edit-title" className="mb-1.5 block text-[13px] font-medium text-[var(--ink)]">
               Title
             </label>
             <input
@@ -82,13 +82,13 @@ export function EditCommitmentModal({ commitment, onClose, onSave }) {
               onChange={(e) => setTitle(e.target.value)}
               maxLength={200}
               disabled={saving}
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+              className="w-full rounded-[5px] border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2 text-sm text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
             />
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="edit-type" className="mb-1.5 block text-sm font-medium text-slate-700">
+              <label htmlFor="edit-type" className="mb-1.5 block text-[13px] font-medium text-[var(--ink)]">
                 Type
               </label>
               <select
@@ -96,7 +96,7 @@ export function EditCommitmentModal({ commitment, onClose, onSave }) {
                 value={type}
                 onChange={(e) => setType(e.target.value)}
                 disabled={saving}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+                className="w-full rounded-[5px] border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2 text-sm text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
               >
                 <option value="task">Task</option>
                 <option value="meeting">Meeting</option>
@@ -106,7 +106,7 @@ export function EditCommitmentModal({ commitment, onClose, onSave }) {
             </div>
 
             <div>
-              <label htmlFor="edit-status" className="mb-1.5 block text-sm font-medium text-slate-700">
+              <label htmlFor="edit-status" className="mb-1.5 block text-[13px] font-medium text-[var(--ink)]">
                 Status
               </label>
               <select
@@ -114,7 +114,7 @@ export function EditCommitmentModal({ commitment, onClose, onSave }) {
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
                 disabled={saving}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+                className="w-full rounded-[5px] border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2 text-sm text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
               >
                 <option value="pending">Pending</option>
                 <option value="completed">Completed</option>
@@ -124,7 +124,7 @@ export function EditCommitmentModal({ commitment, onClose, onSave }) {
           </div>
 
           <div>
-            <label htmlFor="edit-start" className="mb-1.5 block text-sm font-medium text-slate-700">
+            <label htmlFor="edit-start" className="mb-1.5 block text-[13px] font-medium text-[var(--ink)]">
               Date &amp; time
             </label>
             <input
@@ -133,12 +133,12 @@ export function EditCommitmentModal({ commitment, onClose, onSave }) {
               value={startAt}
               onChange={(e) => setStartAt(e.target.value)}
               disabled={saving}
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+              className="font-mono-time w-full rounded-[5px] border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2 text-sm text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="edit-description" className="mb-1.5 block text-sm font-medium text-slate-700">
+            <label htmlFor="edit-description" className="mb-1.5 block text-[13px] font-medium text-[var(--ink)]">
               Notes
             </label>
             <textarea
@@ -149,7 +149,7 @@ export function EditCommitmentModal({ commitment, onClose, onSave }) {
               maxLength={2000}
               disabled={saving}
               placeholder="Optional notes..."
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+              className="w-full rounded-[5px] border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2 text-sm text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
             />
           </div>
 
@@ -158,14 +158,14 @@ export function EditCommitmentModal({ commitment, onClose, onSave }) {
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="rounded-[4px] border border-[var(--line)] px-4 py-2 text-sm font-medium text-[var(--ink)] hover:bg-[var(--surface)]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#5558C9] px-4 py-2 text-sm font-medium text-white hover:bg-[#4649B0] disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-[4px] bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] disabled:opacity-60"
             >
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
               <span>Save changes</span>

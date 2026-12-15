@@ -1,23 +1,23 @@
 import { Check } from 'lucide-react';
 
 export function BrandLogo({ size = 'md', showTagline = false }) {
-  const iconSize = size === 'sm' ? 'h-7 w-7 rounded-lg' : 'h-8 w-8 rounded-lg';
-  const glyphSize = size === 'sm' ? 'h-4 w-4' : 'h-4.5 w-4.5';
-  const textSize = size === 'sm' ? 'text-[15px]' : 'text-lg';
+  const iconSize = size === 'sm' ? 'h-6 w-6' : 'h-7 w-7';
+  const glyphSize = size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4';
+  const textSize = size === 'sm' ? 'text-[17px]' : 'text-[20px]';
 
   return (
     <div className="flex items-center gap-2.5">
       <div
-        className={`${iconSize} flex items-center justify-center bg-[#5558C9] text-white`}
+        className={`${iconSize} flex shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-white`}
       >
-        <Check className={glyphSize} strokeWidth={2.5} />
+        <Check className={glyphSize} strokeWidth={2.6} />
       </div>
       <div className="leading-tight">
-        <span className={`${textSize} font-semibold tracking-tight text-[#242424]`}>
+        <span className={`${textSize} font-serif-editorial font-semibold tracking-tight text-[var(--ink)]`}>
           CommitMate
         </span>
         {showTagline && (
-          <p className="text-xs font-normal text-[#6B6B6B]">Never forget what matters.</p>
+          <p className="text-xs text-[var(--muted)]">Never forget what matters.</p>
         )}
       </div>
     </div>

@@ -1,94 +1,54 @@
 import { Bell, Check, Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
-const CATEGORY_STYLES = {
-  meeting: 'bg-[#EEF0FA] text-[#5558C9]',
-  task: 'bg-[#F3F3F1] text-[#5C5C5C]',
-  appointment: 'bg-[#F3F3F1] text-[#5C5C5C]',
-  event: 'bg-[#F3F3F1] text-[#5C5C5C]',
-};
-
-function formatTimeOrDate(isoString, timezone, showDate = false) {
-  if (!isoString) return null;
+function formatTime(isoString, timezone, includeDate = false) {
+  if (!isoString) return '—';
   const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return null;
+  if (Number.isNaN(date.getTime())) return '—';
 
   try {
-    if (showDate) {
+    const tz = timezone || 'Asia/Kolkata';
+    if (includeDate) {
       return new Intl.DateTimeFormat('en-US', {
         month: 'short',
         day: 'numeric',
-        hour: 'numeric',
+        hour: '2-digit',
         minute: '2-digit',
-        timeZone: timezone || 'Asia/Kolkata',
+        timeZone: tz,
       }).format(date);
     }
     return new Intl.DateTimeFormat('en-US', {
-      hour: 'numeric',
+      hour: '2-digit',
       minute: '2-digit',
-      timeZone: timezone || 'Asia/Kolkata',
+      timeZone: tz,
     }).format(date);
   } catch {
-    return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 }
 
-function getReminderBadge(reminder, startAt, isOverdue, timezone) {
+function getReminderText(reminder, startAt) {
   if (!reminder || reminder.status === 'cancelled') return null;
-
-  if (reminder.status === 'sent') {
-    return {
-      label: 'Email sent',
-      className: 'bg-[#F1F7F2] text-[#3B7A57]',
-    };
-  }
-
-  if (reminder.status === 'failed') {
-    return {
-      label: 'Email failed',
-      className: 'bg-[#FEF2F2] text-[#C94A4A]',
-    };
-  }
-
-  if (isOverdue) {
-    return {
-      label: 'Reminder pending',
-      className: 'bg-[#FDF3E7] text-[#B4691E]',
-    };
-  }
+  if (reminder.status === 'sent') return { type: 'sent', label: 'Sent' };
+  if (reminder.status === 'failed') return { type: 'overdue', label: 'Failed' };
 
   if (startAt && reminder.scheduledAt) {
     const diffMin = Math.round((new Date(startAt) - new Date(reminder.scheduledAt)) / 60000);
-    if (diffMin <= 0) {
-      const exactTime = formatTimeOrDate(reminder.scheduledAt, timezone, false);
-      return {
-        label: exactTime ? `Email at ${exactTime}` : 'Email at time',
-        className: 'border border-[#EAEAEA] bg-[#FAFAF8] text-[#6B6B6B]',
-      };
+    if (diffMin <= 0) return { type: 'reminder', label: 'At time' };
+    if (diffMin === 60) return { type: 'reminder', label: '1 hr before' };
+    if (diffMin > 60 && diffMin % 60 === 0) {
+      return { type: 'reminder', label: `${diffMin / 60} hr before` };
     }
-    if (diffMin >= 60 && diffMin % 60 === 0) {
-      return {
-        label: `Email ${diffMin / 60}h before`,
-        className: 'border border-[#EAEAEA] bg-[#FAFAF8] text-[#6B6B6B]',
-      };
-    }
-    return {
-      label: `Email ${diffMin}m before`,
-      className: 'border border-[#EAEAEA] bg-[#FAFAF8] text-[#6B6B6B]',
-    };
+    return { type: 'reminder', label: `${diffMin} min before` };
   }
 
-  return {
-    label: 'Email scheduled',
-    className: 'border border-[#EAEAEA] bg-[#FAFAF8] text-[#6B6B6B]',
-  };
+  return { type: 'reminder', label: 'Scheduled' };
 }
 
 export function CommitmentRow({
   commitment,
   reminder = null,
   timezone,
-  isOverdue = false,
   showDate = false,
   onToggleComplete,
   onEdit,
@@ -96,10 +56,16 @@ export function CommitmentRow({
 }) {
   const [busy, setBusy] = useState(false);
   const isCompleted = commitment.status === 'completed';
-  const formattedTime = formatTimeOrDate(commitment.startAt, timezone, showDate || isOverdue);
-  const reminderBadge = !isCompleted
-    ? getReminderBadge(reminder, commitment.startAt, isOverdue, timezone)
-    : null;
+
+  const now = new Date();
+  const isOverdue =
+    !isCompleted &&
+    commitment.status === 'pending' &&
+    Boolean(commitment.startAt) &&
+    new Date(commitment.startAt) < now;
+
+  const timeLabel = formatTime(commitment.startAt, timezone, showDate);
+  const reminderInfo = !isCompleted ? getReminderText(reminder, commitment.startAt) : null;
 
   async function handleToggle() {
     setBusy(true);
@@ -120,88 +86,66 @@ export function CommitmentRow({
   }
 
   return (
-    <div
-      className={`group flex items-center justify-between gap-3 rounded-lg border px-4 py-3 transition-colors ${
-        isCompleted
-          ? 'border-[#D9EAD7] bg-[#F1F7F2]'
-          : 'border-[#EAEAEA] bg-[#FFFFFF] hover:border-[#D8D8D4]'
-      }`}
-    >
-      <div className="flex min-w-0 items-start gap-3">
+    <div className="animate-row-in group flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] py-3.5 transition-colors duration-150 hover:bg-[var(--surface)]/30 sm:flex-nowrap">
+      {/* Left: Time + Checkbox + Title */}
+      <div className="flex min-w-0 flex-1 items-center gap-4">
+        <span className="font-mono-time w-20 shrink-0 text-[12.5px] text-[var(--muted)] sm:w-24">
+          {timeLabel}
+        </span>
+
         <button
           type="button"
           disabled={busy}
           onClick={handleToggle}
           aria-label={isCompleted ? 'Mark as pending' : 'Mark as completed'}
-          className={`mt-0.5 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border transition-colors disabled:opacity-50 ${
+          className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-all duration-150 disabled:opacity-50 ${
             isCompleted
-              ? 'border-[#3B7A57] bg-[#3B7A57] text-white'
-              : 'border-[#C9C9C5] bg-white hover:border-[#5558C9]'
+              ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+              : 'border-[#BFB4A1] bg-transparent hover:border-[var(--accent)]'
           }`}
         >
-          {isCompleted && <Check className="h-3 w-3" strokeWidth={2.5} />}
+          {isCompleted && <Check className="h-3 w-3" strokeWidth={2.6} />}
         </button>
 
-        <div className="min-w-0">
-          <p
-            className={`truncate text-[14px] font-medium ${
-              isCompleted ? 'text-[#4B6B56] line-through' : 'text-[#242424]'
-            }`}
-          >
-            {commitment.title}
-          </p>
-
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px]">
-            {formattedTime && (
-              <>
-                <span
-                  className={`font-mono-meta font-medium ${
-                    isOverdue && !isCompleted ? 'text-[#C94A4A]' : 'text-[#6B6B6B]'
-                  }`}
-                >
-                  {formattedTime}
-                </span>
-                <span className="text-[#CCCCCC]">&middot;</span>
-              </>
-            )}
-
-            <span
-              className={`rounded px-1.5 py-0.5 text-[11px] font-medium capitalize ${
-                CATEGORY_STYLES[commitment.type] || CATEGORY_STYLES.task
-              }`}
-            >
-              {commitment.type}
-            </span>
-
-            {commitment.description && (
-              <>
-                <span className="text-[#CCCCCC]">&middot;</span>
-                <span className="truncate max-w-[240px] text-[#737373]">
-                  {commitment.description}
-                </span>
-              </>
-            )}
-          </div>
-        </div>
+        <span
+          className={`truncate text-[14.5px] transition-all duration-200 ${
+            isCompleted
+              ? 'text-[var(--muted)] line-through decoration-[var(--muted)]/70'
+              : 'text-[var(--ink)]'
+          }`}
+        >
+          {commitment.title}
+        </span>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
-        {reminderBadge && (
-          <span
-            className={`hidden items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-medium sm:inline-flex ${reminderBadge.className}`}
-          >
-            <Bell className="h-3 w-3" />
-            <span>{reminderBadge.label}</span>
-          </span>
-        )}
+      {/* Right: Category + Status/Reminder + Hover Actions */}
+      <div className="flex shrink-0 items-center gap-4 pl-24 sm:pl-0">
+        <span className="rounded-[3px] bg-[var(--surface)] px-2.5 py-0.5 text-[11.5px] capitalize text-[var(--muted)]">
+          {commitment.type}
+        </span>
 
-        <div className="flex items-center gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
+        <div className="flex w-28 items-center justify-end text-right">
+          {isOverdue ? (
+            <span className="border-l-2 border-[var(--accent)] pl-2 text-[12.5px] font-medium text-[var(--accent)]">
+              Overdue
+            </span>
+          ) : reminderInfo ? (
+            <span className="inline-flex items-center gap-1.5 text-[12.5px] text-[var(--muted)]">
+              <Bell className="h-3.5 w-3.5 shrink-0" strokeWidth={1.6} />
+              <span>{reminderInfo.label}</span>
+            </span>
+          ) : (
+            <span className="text-[12.5px] text-[var(--muted)]/60">&mdash;</span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1 opacity-100 transition-opacity duration-150 sm:opacity-0 sm:group-hover:opacity-100">
           <button
             type="button"
             disabled={busy}
             onClick={() => onEdit(commitment)}
             aria-label={`Edit ${commitment.title}`}
-            className="rounded-md p-1.5 text-[#737373] hover:bg-[#FAFAF8] hover:text-[#242424]"
+            className="rounded-[3px] p-1 text-[var(--muted)] hover:text-[var(--ink)]"
           >
             <Pencil className="h-3.5 w-3.5" />
           </button>
@@ -210,7 +154,7 @@ export function CommitmentRow({
             disabled={busy}
             onClick={handleDelete}
             aria-label={`Delete ${commitment.title}`}
-            className="rounded-md p-1.5 text-[#737373] hover:bg-[#FEF2F2] hover:text-[#C94A4A]"
+            className="rounded-[3px] p-1 text-[var(--muted)] hover:text-[var(--accent)]"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>

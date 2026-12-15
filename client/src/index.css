@@ -1,13 +1,69 @@
 @import "tailwindcss";
 
+:root {
+  --bg: #F6F1E7;
+  --surface: #EFE8DA;
+  --surface-hover: #E7DEC9;
+  --ink: #1F1B16;
+  --muted: #6B6358;
+  --line: #DDD3C0;
+  --accent: #C8442B;
+  --accent-hover: #AE3721;
+  --success: #3F6B4F;
+}
+
+[data-theme="dark"] {
+  --bg: #1B1815;
+  --surface: #231F1B;
+  --surface-hover: #2E2923;
+  --ink: #F2ECE1;
+  --muted: #A79E90;
+  --line: #38322B;
+  --accent: #D65A42;
+  --accent-hover: #C24B34;
+  --success: #5D9470;
+}
+
 @layer base {
-  html {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    color: #242424;
-    background-color: #FAFAF8;
+  html,
+  body {
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--bg);
+    color: var(--ink);
+    transition: background-color 180ms ease-out, color 180ms ease-out;
   }
 
-  .font-mono-meta {
-    font-family: 'Source Code Pro', ui-monospace, SFMono-Regular, Menlo, monospace;
+  .font-serif-editorial {
+    font-family: 'Fraunces', Georgia, serif;
   }
+
+  .font-mono-time {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+/* Subtle 3.5% opacity paper grain overlay */
+.paper-grain::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@keyframes rowFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-row-in {
+  animation: rowFadeIn 180ms ease-out forwards;
 }

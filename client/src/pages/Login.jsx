@@ -104,7 +104,7 @@ export function Login() {
         <button
           type="submit"
           disabled={submitting}
-          className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-[#5558C9] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#4649B0] focus:outline-none focus:ring-2 focus:ring-[#5558C9]/40 disabled:cursor-not-allowed disabled:opacity-60"
+          className="mt-2 flex w-full items-center justify-center gap-2 rounded-[5px] bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--accent-hover)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
         >
           {submitting ? (
             <>
@@ -120,11 +120,11 @@ export function Login() {
         </button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-[#6B6B6B]">
+      <p className="mt-6 text-center text-sm text-[var(--muted)]">
         New to CommitMate?{' '}
         <Link
           to="/register"
-          className="font-semibold text-[#5558C9] hover:text-[#4649B0]"
+          className="font-medium text-[var(--accent)] hover:underline"
         >
           Create a free account
         </Link>
