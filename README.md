@@ -320,6 +320,7 @@ Base URL: `http://localhost:5000/api`
 1. Connect your GitHub repository to [Render](https://render.com) using the included [render.yaml](file:///c:/Users/hvsr2/Desktop/Projects/commitmate/render.yaml).
 2. Set environment variables (`MONGODB_URI`, `CLIENT_URL`, `GEMINI_API_KEY`, and `GMAIL_*` OAuth credentials).
 3. Render builds `server/` and starts `npm start` with health checks on `/api/health`.
+4. **Keep-Alive (Free Tier):** An external [UptimeRobot](https://uptimerobot.com) `HTTP(s)` monitor pings `https://commitmate-api.onrender.com/api/health` every **10 minutes** (below Render's 15-minute idle timeout), preventing cold starts and keeping the 60-second reminder worker running 24/7 within Render's 750 free hours/month.
 
 ### Frontend on Vercel (`client/vercel.json`)
 1. Import the repo in [Vercel](https://vercel.com) with **Root Directory** set to `client`.
