@@ -156,13 +156,14 @@ This installs dependencies for both `client` and `server` using npm workspaces.
    JWT_SECRET=a_long_random_secret_at_least_32_characters
    JWT_EXPIRES_IN=1d
 
-   # Placeholders for future phases
+   # Gemini AI & Gmail OAuth2
    GEMINI_API_KEY=
-   GEMINI_MODEL=
+   GEMINI_MODEL=gemini-3.5-flash-lite
    GMAIL_CLIENT_ID=
    GMAIL_CLIENT_SECRET=
-   GMAIL_REDIRECT_URI=
-   GMAIL_TOKEN_ENCRYPTION_KEY=
+   GMAIL_REDIRECT_URI=https://developers.google.com/oauthplayground
+   GMAIL_REFRESH_TOKEN=
+   GMAIL_SENDER_EMAIL=
    ```
 
 3. Configure `client/.env`:
@@ -265,23 +266,64 @@ Base URL: `http://localhost:5000/api`
 - **`GET /api/auth/me`** (Protected)
   - **Behavior:** Verifies the JWT from the HTTP-only cookie, loads the active user (excluding `passwordHash`), and returns safe user fields (`200`) or `401` if unauthenticated.
 
+### Commitments (Protected)
+
+- **`GET /api/commitments`**
+  - **Query:** `status` (`all` | `pending` | `completed` | `cancelled`), `type` (`all` | `task` | `meeting` | `appointment` | `event`), `search`, `limit` (`1–100`, default `50`).
+  - **Response (`200`):** `{ "status": "success", "data": { "commitments": [...] } }` (scoped strictly to `req.user._id`, sorted by `startAt` asc).
+
+- **`GET /api/commitments/:id`**
+  - **Response (`200` / `404`):** `{ "status": "success", "data": { "commitment": { ... } } }` (enforces user ownership).
+
+- **`POST /api/commitments`**
+  - **Body:** `{ "title": "string (1-200)", "description": "string", "type": "task|meeting|appointment|event", "startAt": "ISO-8601 | null", "endAt": "ISO-8601 | null", "source": "manual|text|voice", "originalLanguage": "english|hindi|hinglish|unknown", "reminderMinutes": "number | null" }`
+  - **Response (`201`):** `{ "status": "success", "data": { "commitment": { ... }, "reminder": { ... } | null } }` — automatically schedules a MongoDB `Reminder` when `startAt` is set and `reminderMinutes` is not `null`.
+
+- **`PATCH /api/commitments/:id`**
+  - **Body:** Partial update of `title`, `description`, `type`, `status`, `startAt`, `endAt`, `timezone`, `reminderMinutes`.
+  - **Response (`200` / `404`):** `{ "status": "success", "data": { "commitment": { ... } } }` — reschedules or cancels linked reminders when `startAt` or `status` changes.
+
+- **`DELETE /api/commitments/:id`**
+  - **Response (`200` / `404`):** `{ "status": "success", "message": "Commitment deleted successfully" }` — cancels any pending reminders.
+
+### AI & Voice (Protected)
+
+- **`POST /api/ai/parse`**
+  - **Body:** `{ "text": "string (2-1000)", "conversationId": "ObjectId (optional)" }`
+  - **Response (`200`):** `{ "status": "success", "data": { "conversationId": "string", "parsed": { "title", "description", "type", "startAt", "endAt", "originalLanguage", "reminderMinutes", "assistantReply", "needsClarification" } } }` — extracts structured data via Gemini (`503` if unconfigured, `502` on invalid model output) and persists `Conversation` with a 24h TTL.
+
+- **`POST /api/audio/parse`**
+  - **Body:** `{ "audioBase64": "string (max 8MB)", "mimeType": "audio/webm|audio/mp4|audio/ogg|audio/wav|audio/mpeg" }`
+  - **Response (`200`):** Same `parsed` structure as `/api/ai/parse` plus `"transcript"`, extracted from multimodal audio via Gemini.
+
+### Reminders (Protected)
+
+- **`GET /api/reminders`**
+  - **Response (`200`):** `{ "status": "success", "data": { "reminders": [...] } }` (populated with `commitmentId` summary, sorted by `scheduledAt` asc).
+
+- **`DELETE /api/reminders/:id`**
+  - **Response (`200` / `404`):** `{ "status": "success", "data": { "reminder": { "status": "cancelled", ... } } }`.
+
 ---
 
 ## Authentication Architecture & Security Decisions
 
 - **HTTP-Only Cookie Sessions:** JWTs are stored exclusively in `httpOnly` cookies (`commitmate_token`), never in `localStorage` or `sessionStorage`, protecting against XSS token theft.
-- **Cookie Flags:** `secure: true` and `sameSite: 'none'` in production; `sameSite: 'lax'` in local development.
+- **First-Party Cookie Proxy:** In production on Vercel, [client/vercel.json](file:///c:/Users/hvsr2/Desktop/Projects/commitmate/client/vercel.json) proxies `/api/*` to the Render backend so auth cookies are first-party (compatible with Safari / ITP).
 - **Origin / CSRF Guard:** State-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) are checked against `CLIENT_URL` via `Origin` / `Referer` validation.
 - **Password Security:** `bcryptjs` with 12 salt rounds and explicit 72-byte UTF-8 length enforcement via Zod.
 - **Generic Auth Errors:** Login failures return a uniform `"Invalid email or password"` message to prevent account enumeration.
-- **Rate Limiting & Headers:** `express-rate-limit` on `/api/auth` routes and `helmet` security headers.
+- **Rate Limiting & Headers:** `express-rate-limit` on `/api/auth`, `/api/ai`, and `/api/audio` routes, plus `helmet` security headers.
+
+---
+
 ## Architecture & Known Tradeoffs
 
 ### Reminder Worker (`server/src/services/reminders/scheduler.service.js`)
 - **Atomic Claim-and-Lock (No Double-Sending):** Every 60 seconds, `processDueReminders` claims due reminders using `Reminder.findOneAndUpdate({ status: 'scheduled', scheduledAt: { $lte: now } }, { $set: { status: 'processing', lockedAt: now }, $inc: { attempts: 1 } }, { sort: { scheduledAt: 1 }, new: true })`. Because the status transition from `scheduled` → `processing` happens atomically in MongoDB, concurrent workers cannot pick up the same reminder.
 - **Retries & Failure Handling:** Failed sends release `lockedAt`, record `lastError`, and reset `status` to `scheduled` for retry on the next tick—up to `MAX_ATTEMPTS = 3`, after which the reminder is marked `failed`.
 - **Lifecycle Coupling:** Creating, rescheduling, completing, cancelling, or deleting a commitment automatically creates, updates, or cancels its linked `Reminder`.
-- **Free-Tier Spin-Down Mitigation:** Render's free tier spins down after 15 minutes of inactivity, which pauses an in-process `setInterval` worker until the next request wakes it (any overdue reminders are sent immediately on wake-up). An external 10-minute [UptimeRobot](https://uptimerobot.com) monitor hitting `/api/health` keeps the service awake within Render's 750 free hours/month.
+- **Free-Tier Spin-Down Mitigation:** Render's free tier spins down after 15 minutes of inactivity, which pauses an in-process `setInterval` worker until the next request wakes it (any overdue reminders are sent immediately on wake-up). An external 10-minute [UptimeRobot](https://uptimerobot.com) monitor hitting `/api/health` keeps the service awake (~744 hours in a 31-day month). Note: Render's 750 free hours/month are shared per account, so a second always-on free Render service would exceed the quota.
 
 ### Gemini Output Guarding (`gemini.service.js` & `speech.service.js`)
 - Requests use `responseMimeType: 'application/json'` and inject the user's `timezone` plus the server's current UTC timestamp so relative phrases (`"kal 5 baje"`, `"next Friday"`) resolve accurately.
@@ -289,28 +331,7 @@ Base URL: `http://localhost:5000/api`
 
 ### Known Tradeoffs
 - **Gmail Sender Daily Limit:** Using a single app-owned `@gmail.com` account via OAuth2 keeps the stack 100% free, but consumer Gmail caps outgoing mail at **500 emails/24h** and can rate-limit bursts. `gmail.service.js` is isolated so swapping to a transactional provider (Resend, Brevo, or SES) is a single-module change when scaling.
-- **Cross-Origin Cookies (`sameSite: 'none'`):** Because the Vercel frontend (`vercel.app`) and Render backend (`onrender.com`) live on different domains, Safari and strict third-party-cookie blockers can reject cross-site auth cookies. Production fix: serve both under a shared custom domain (e.g., `app.commitmate.com` + `api.commitmate.com`) or proxy `/api/*` through Vercel rewrites so cookies are first-party.
 - **Production Hardening Note:** Refresh-token rotation can be layered on top of the current HTTP-only cookie JWT flow.
-
----
-
-### Commitments (Protected)
-
-- `GET /api/commitments` — List user-owned commitments (filters: `status`, `type`, `search`, `limit`)
-- `GET /api/commitments/:id` — Fetch single commitment
-- `POST /api/commitments` — Create commitment and optionally schedule an email reminder
-- `PATCH /api/commitments/:id` — Update commitment and reschedule/cancel reminders
-- `DELETE /api/commitments/:id` — Delete commitment and cancel pending reminders
-
-### AI & Voice (Protected)
-
-- `POST /api/ai/parse` — Extract structured commitment JSON from English, Hindi, or Hinglish text via Gemini API and persist `Conversation` context
-- `POST /api/audio/parse` — Transcribe & extract commitment JSON from base64 audio (`audio/webm`, `audio/mp4`, `audio/ogg`, `audio/wav`, `audio/mpeg`) via Gemini multimodal audio understanding
-
-### Reminders (Protected)
-
-- `GET /api/reminders` — List scheduled, sent, failed, and cancelled email reminders
-- `DELETE /api/reminders/:id` — Cancel a scheduled reminder
 
 ---
 
@@ -320,12 +341,11 @@ Base URL: `http://localhost:5000/api`
 1. Connect your GitHub repository to [Render](https://render.com) using the included [render.yaml](file:///c:/Users/hvsr2/Desktop/Projects/commitmate/render.yaml).
 2. Set environment variables (`MONGODB_URI`, `CLIENT_URL`, `GEMINI_API_KEY`, and `GMAIL_*` OAuth credentials).
 3. Render builds `server/` and starts `npm start` with health checks on `/api/health`.
-4. **Keep-Alive (Free Tier):** An external [UptimeRobot](https://uptimerobot.com) `HTTP(s)` monitor pings `https://commitmate-api.onrender.com/api/health` every **10 minutes** (below Render's 15-minute idle timeout), preventing cold starts and keeping the 60-second reminder worker running 24/7 within Render's 750 free hours/month.
+4. **Keep-Alive (Free Tier):** An external [UptimeRobot](https://uptimerobot.com) `HTTP(s)` monitor pings `https://commitmate-api.onrender.com/api/health` every **10 minutes** (below Render's 15-minute idle timeout), preventing cold starts and keeping the 60-second reminder worker running 24/7 (~744h/month out of Render's 750 free account hours).
 
 ### Frontend on Vercel (`client/vercel.json`)
 1. Import the repo in [Vercel](https://vercel.com) with **Root Directory** set to `client`.
-2. Set `VITE_API_URL` to your deployed Render API URL (e.g., `https://commitmate-api.onrender.com/api`).
-3. [client/vercel.json](file:///c:/Users/hvsr2/Desktop/Projects/commitmate/client/vercel.json) handles SPA routing for `/login`, `/register`, and `/dashboard`.
+2. In production, `client/src/services/api.js` routes requests to `/api`, which [client/vercel.json](file:///c:/Users/hvsr2/Desktop/Projects/commitmate/client/vercel.json) rewrites to `https://commitmate-api.onrender.com/api/*` (keeping auth cookies first-party) and handles SPA fallback for `/login`, `/register`, and `/dashboard`.
 
 ---
 
