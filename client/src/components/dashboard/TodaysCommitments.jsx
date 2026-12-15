@@ -6,6 +6,7 @@ export function TodaysCommitments({
   reminderByCommitmentId,
   timezone,
   onViewCalendar,
+  onSelect,
   onToggleComplete,
   onEdit,
   onDelete,
@@ -19,7 +20,7 @@ export function TodaysCommitments({
         <button
           type="button"
           onClick={onViewCalendar}
-          className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--accent)] transition-opacity hover:opacity-80"
+          className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--ink)] transition-colors hover:text-[var(--accent)]"
         >
           <span>View Calendar</span>
           <ArrowRight className="h-3.5 w-3.5" />
@@ -29,7 +30,7 @@ export function TodaysCommitments({
       {commitments.length === 0 ? (
         <div className="border-t border-b border-[var(--line)] py-8 text-center">
           <p className="text-[14px] text-[var(--muted)]">
-            No commitments scheduled for today yet. Add one above to get started.
+            No commitments scheduled for today. Type above to add one.
           </p>
         </div>
       ) : (
@@ -40,6 +41,7 @@ export function TodaysCommitments({
               commitment={item}
               reminder={reminderByCommitmentId?.get(item._id)}
               timezone={timezone}
+              onSelect={onSelect}
               onToggleComplete={onToggleComplete}
               onEdit={onEdit}
               onDelete={onDelete}

@@ -2,13 +2,17 @@ import { Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertBanner } from '../components/common/AlertBanner';
 import { CalendarView } from '../components/dashboard/CalendarView';
+import { CommitmentDetails } from '../components/dashboard/CommitmentDetails';
 import { CommitmentList } from '../components/dashboard/CommitmentList';
 import { CommitmentRow } from '../components/dashboard/CommitmentRow';
 import { CompletedEmptyState } from '../components/dashboard/CompletedEmptyState';
 import { ConfirmationPreview } from '../components/dashboard/ConfirmationPreview';
 import { DashboardHeader } from '../components/dashboard/DashboardHeader';
 import { EditCommitmentModal } from '../components/dashboard/EditCommitmentModal';
+import { MobileNavigation } from '../components/dashboard/MobileNavigation';
 import { QuickAdd } from '../components/dashboard/QuickAdd';
+import { QuickStats } from '../components/dashboard/QuickStats';
+import { SettingsView } from '../components/dashboard/SettingsView';
 import { Sidebar } from '../components/dashboard/Sidebar';
 import { TodaysCommitments } from '../components/dashboard/TodaysCommitments';
 import { UpcomingSection } from '../components/dashboard/UpcomingSection';
@@ -28,24 +32,48 @@ function getDateBoundaries() {
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
   const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-  return { startOfToday, endOfToday };
+  return { now, startOfToday, endOfToday };
+}
+
+function resolveEffectiveTheme(preference) {
+  if (preference === 'system' && typeof window !== 'undefined') {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  return preference === 'dark' ? 'dark' : 'light';
 }
 
 export function Dashboard() {
   const { user, logout } = useAuth();
   const firstName = user?.name?.split(' ')[0] || 'there';
 
-  const [theme, setTheme] = useState(() => {
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('commitmate_sidebar_collapsed') === 'true';
+    }
+    return false;
+  });
+
+  function handleToggleSidebar() {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      localStorage.setItem('commitmate_sidebar_collapsed', String(next));
+      return next;
+    });
+  }
+
+  const [themePreference, setThemePreference] = useState(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('commitmate_theme') || 'light';
     }
     return 'light';
   });
 
+  const effectiveTheme = resolveEffectiveTheme(themePreference);
+
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('commitmate_theme', theme);
-  }, [theme]);
+    document.documentElement.setAttribute('data-theme', effectiveTheme);
+    localStorage.setItem('commitmate_theme', themePreference);
+  }, [effectiveTheme, themePreference]);
 
   const [activeTab, setActiveTab] = useState('today');
   const [previewState, setPreviewState] = useState(null);
@@ -57,7 +85,9 @@ export function Dashboard() {
 
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('soonest');
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCommitment, setSelectedCommitment] = useState(null);
   const [editingCommitment, setEditingCommitment] = useState(null);
 
   const loadData = useCallback(async () => {
@@ -145,6 +175,9 @@ export function Dashboard() {
     const updated = await updateCommitment(id, payload);
     if (updated) {
       setCommitments((prev) => prev.map((item) => (item._id === id ? updated : item)));
+      if (selectedCommitment?._id === id) {
+        setSelectedCommitment(updated);
+      }
       fetchReminders().then(setReminders).catch(() => {});
     }
   }
@@ -156,6 +189,9 @@ export function Dashboard() {
       const updated = await updateCommitment(item._id, { status: nextStatus });
       if (updated) {
         setCommitments((prev) => prev.map((c) => (c._id === item._id ? updated : c)));
+        if (selectedCommitment?._id === item._id) {
+          setSelectedCommitment(updated);
+        }
       }
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to update commitment status.'));
@@ -167,6 +203,9 @@ export function Dashboard() {
     try {
       await deleteCommitment(id);
       setCommitments((prev) => prev.filter((item) => item._id !== id));
+      if (selectedCommitment?._id === id) {
+        setSelectedCommitment(null);
+      }
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to delete commitment.'));
     }
@@ -200,10 +239,11 @@ export function Dashboard() {
   }, [reminders]);
 
   const buckets = useMemo(() => {
-    const { startOfToday, endOfToday } = getDateBoundaries();
+    const { now, startOfToday, endOfToday } = getDateBoundaries();
     const todayList = [];
     const upcomingList = [];
     const completedList = [];
+    let overdueCount = 0;
 
     for (const item of commitments) {
       if (item.status === 'completed') {
@@ -222,6 +262,9 @@ export function Dashboard() {
       }
 
       const d = new Date(item.startAt);
+      if (d < now) {
+        overdueCount += 1;
+      }
       if (d <= endOfToday) {
         todayList.push(item);
       } else {
@@ -238,7 +281,16 @@ export function Dashboard() {
 
     upcomingList.sort((a, b) => new Date(a.startAt) - new Date(b.startAt));
 
-    return { todayList, upcomingList, completedList };
+    return {
+      todayList,
+      upcomingList,
+      completedList,
+      stats: {
+        total: commitments.filter((c) => c.status !== 'cancelled').length,
+        completed: completedList.length,
+        overdue: overdueCount,
+      },
+    };
   }, [commitments]);
 
   const todayPendingCount = useMemo(
@@ -247,9 +299,21 @@ export function Dashboard() {
   );
 
   const filteredAllCommitments = useMemo(() => {
+    const now = new Date();
     const q = searchQuery.trim().toLowerCase();
-    return commitments.filter((item) => {
-      if (statusFilter !== 'all' && item.status !== statusFilter) return false;
+
+    const filtered = commitments.filter((item) => {
+      if (statusFilter === 'completed' && item.status !== 'completed') return false;
+      if (statusFilter === 'upcoming') {
+        if (item.status !== 'pending' || !item.startAt || new Date(item.startAt) < now) {
+          return false;
+        }
+      }
+      if (statusFilter === 'overdue') {
+        if (item.status !== 'pending' || !item.startAt || new Date(item.startAt) >= now) {
+          return false;
+        }
+      }
       if (typeFilter !== 'all' && item.type !== typeFilter) return false;
       if (q) {
         const inTitle = item.title?.toLowerCase().includes(q);
@@ -258,32 +322,69 @@ export function Dashboard() {
       }
       return true;
     });
-  }, [commitments, statusFilter, typeFilter, searchQuery]);
+
+    return filtered.sort((a, b) => {
+      if (sortBy === 'newest') {
+        return new Date(b.createdAt) - new Date(a.createdAt);
+      }
+      if (!a.startAt && !b.startAt) return 0;
+      if (!a.startAt) return 1;
+      if (!b.startAt) return -1;
+      return new Date(a.startAt) - new Date(b.startAt);
+    });
+  }, [commitments, statusFilter, typeFilter, sortBy, searchQuery]);
 
   const tabTitles = {
     today: null,
-    calendar: { title: 'Calendar', subtitle: 'Your scheduled commitments by day.' },
-    all: { title: 'All Commitments', subtitle: 'Search and manage everything in one place.' },
-    completed: { title: 'Completed', subtitle: 'Everything you have already finished.' },
-    settings: { title: 'Settings', subtitle: 'Account details, preferences, and email reminders.' },
+    calendar: { title: 'Calendar', subtitle: 'Plan your month, week, and day.' },
+    all: {
+      title: 'All Commitments',
+      subtitle: 'View and manage all your commitments in one place.',
+    },
+    completed: { title: 'Completed', subtitle: 'Commitments you have already finished.' },
+    settings: {
+      title: 'Settings',
+      subtitle: 'Account, notifications, preferences, and appearance.',
+    },
   };
 
   return (
-    <div className="paper-grain min-h-screen bg-[var(--bg)] text-[var(--ink)]">
+    <div className="min-h-screen overflow-x-hidden bg-[var(--bg)] text-[var(--ink)]">
       <Sidebar
         activeTab={activeTab}
         onTabChange={(tab) => {
           setPreviewState(null);
           setActiveTab(tab);
         }}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={handleToggleSidebar}
         user={user}
-        theme={theme}
-        onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
+        theme={effectiveTheme}
+        onToggleTheme={() =>
+          setThemePreference(effectiveTheme === 'light' ? 'dark' : 'light')
+        }
         onLogout={logout}
       />
 
-      <main className="min-h-screen px-5 py-8 md:pl-64 lg:px-14 lg:pl-72 lg:py-10">
-        <div className="mx-auto max-w-5xl space-y-8">
+      <MobileNavigation
+        activeTab={activeTab}
+        onTabChange={(tab) => {
+          setPreviewState(null);
+          setActiveTab(tab);
+        }}
+        theme={effectiveTheme}
+        onToggleTheme={() =>
+          setThemePreference(effectiveTheme === 'light' ? 'dark' : 'light')
+        }
+        onLogout={logout}
+      />
+
+      <main
+        className={`min-h-screen px-4 py-6 pb-24 transition-[padding-left] duration-200 ease-out sm:px-8 md:py-10 md:pb-12 ${
+          sidebarCollapsed ? 'md:pl-[104px] lg:pl-[116px]' : 'md:pl-[288px] lg:pl-[300px]'
+        } lg:pr-12`}
+      >
+        <div className="mx-auto max-w-6xl space-y-7">
           {previewState !== null ? (
             <ConfirmationPreview
               initialText={previewState.text}
@@ -321,34 +422,40 @@ export function Dashboard() {
               {loading ? (
                 <div className="flex items-center justify-center gap-2 py-16 text-sm text-[var(--muted)]">
                   <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
-                  <span>Loading your diary...</span>
+                  <span>Loading your commitments...</span>
                 </div>
               ) : (
                 <>
                   {/* TODAY */}
                   {activeTab === 'today' && (
-                    <div className="space-y-10">
-                      <TodaysCommitments
-                        commitments={buckets.todayList}
-                        reminderByCommitmentId={reminderByCommitmentId}
-                        timezone={user?.timezone}
-                        onViewCalendar={() => setActiveTab('calendar')}
-                        onToggleComplete={handleToggleComplete}
-                        onEdit={setEditingCommitment}
-                        onDelete={handleDelete}
-                      />
+                    <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
+                      <div className="space-y-9 lg:col-span-8">
+                        <TodaysCommitments
+                          commitments={buckets.todayList}
+                          reminderByCommitmentId={reminderByCommitmentId}
+                          timezone={user?.timezone}
+                          onViewCalendar={() => setActiveTab('calendar')}
+                          onSelect={setSelectedCommitment}
+                          onToggleComplete={handleToggleComplete}
+                          onEdit={setEditingCommitment}
+                          onDelete={handleDelete}
+                        />
 
-                      <div className="grid gap-10 lg:grid-cols-12">
-                        <div className="lg:col-span-7">
-                          <UpcomingSection
-                            commitments={buckets.upcomingList}
-                            timezone={user?.timezone}
-                            onViewAll={() => setActiveTab('all')}
-                          />
-                        </div>
-                        <div className="lg:col-span-5">
-                          <CompletedEmptyState allDoneToday={todayPendingCount === 0} />
-                        </div>
+                        <UpcomingSection
+                          commitments={buckets.upcomingList}
+                          timezone={user?.timezone}
+                          onViewAll={() => setActiveTab('all')}
+                          onSelect={setSelectedCommitment}
+                        />
+                      </div>
+
+                      <div className="space-y-6 lg:col-span-4">
+                        <CompletedEmptyState allDoneToday={todayPendingCount === 0} />
+                        <QuickStats
+                          total={buckets.stats.total}
+                          completed={buckets.stats.completed}
+                          overdue={buckets.stats.overdue}
+                        />
                       </div>
                     </div>
                   )}
@@ -359,6 +466,7 @@ export function Dashboard() {
                       commitments={commitments}
                       reminderByCommitmentId={reminderByCommitmentId}
                       timezone={user?.timezone}
+                      onSelect={setSelectedCommitment}
                       onToggleComplete={handleToggleComplete}
                       onEdit={setEditingCommitment}
                       onDelete={handleDelete}
@@ -383,10 +491,16 @@ export function Dashboard() {
                       timezone={user?.timezone}
                       statusFilter={statusFilter}
                       typeFilter={typeFilter}
+                      sortBy={sortBy}
                       searchQuery={searchQuery}
                       onStatusFilterChange={setStatusFilter}
                       onTypeFilterChange={setTypeFilter}
+                      onSortChange={setSortBy}
                       onSearchChange={setSearchQuery}
+                      onAddNew={() =>
+                        setPreviewState({ text: '', parsed: null, source: 'manual', aiNotice: '' })
+                      }
+                      onSelect={setSelectedCommitment}
                       onToggleComplete={handleToggleComplete}
                       onEdit={setEditingCommitment}
                       onDelete={handleDelete}
@@ -397,9 +511,9 @@ export function Dashboard() {
                   {activeTab === 'completed' && (
                     <div>
                       {buckets.completedList.length === 0 ? (
-                        <div className="border-t border-b border-[var(--line)] py-10 text-center">
+                        <div className="border-t border-b border-[var(--line)] py-12 text-center">
                           <p className="text-[14px] text-[var(--muted)]">
-                            No completed commitments yet.
+                            No completed commitments yet. Finished items will appear here.
                           </p>
                         </div>
                       ) : (
@@ -411,6 +525,7 @@ export function Dashboard() {
                               reminder={reminderByCommitmentId.get(item._id)}
                               timezone={user?.timezone}
                               showDate
+                              onSelect={setSelectedCommitment}
                               onToggleComplete={handleToggleComplete}
                               onEdit={setEditingCommitment}
                               onDelete={handleDelete}
@@ -421,83 +536,31 @@ export function Dashboard() {
                     </div>
                   )}
 
-                  {/* SETTINGS + REMINDERS */}
+                  {/* SETTINGS */}
                   {activeTab === 'settings' && (
-                    <div className="space-y-8">
-                      <section className="grid gap-4 border-t border-[var(--line)] pt-5 sm:grid-cols-2">
-                        <div className="border-b border-[var(--line)] pb-3">
-                          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-                            Name
-                          </p>
-                          <p className="mt-1 text-[14.5px] font-medium text-[var(--ink)]">{user?.name}</p>
-                        </div>
-                        <div className="border-b border-[var(--line)] pb-3">
-                          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-                            Reminder Destination Email
-                          </p>
-                          <p className="mt-1 text-[14.5px] font-medium text-[var(--ink)]">{user?.email}</p>
-                        </div>
-                        <div className="border-b border-[var(--line)] pb-3">
-                          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-                            Timezone
-                          </p>
-                          <p className="font-mono-time mt-1 text-[14px] text-[var(--ink)]">
-                            {user?.timezone || 'Asia/Kolkata'}
-                          </p>
-                        </div>
-                        <div className="border-b border-[var(--line)] pb-3">
-                          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-                            Preferred Language
-                          </p>
-                          <p className="mt-1 text-[14.5px] capitalize text-[var(--ink)]">
-                            {user?.preferredLanguage || 'english'}
-                          </p>
-                        </div>
-                      </section>
-
-                      <section>
-                        <h2 className="font-serif-editorial border-b border-[var(--line)] pb-2 text-[19px] font-medium text-[var(--ink)]">
-                          Scheduled Email Reminders
-                        </h2>
-                        {reminders.length === 0 ? (
-                          <p className="py-6 text-[13.5px] text-[var(--muted)]">
-                            No email reminders scheduled yet.
-                          </p>
-                        ) : (
-                          <div>
-                            {reminders.map((rem) => (
-                              <div
-                                key={rem._id}
-                                className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] py-3"
-                              >
-                                <div>
-                                  <p className="text-[14px] font-medium text-[var(--ink)]">
-                                    {rem.commitmentId?.title || 'Commitment'}
-                                  </p>
-                                  <p className="font-mono-time mt-0.5 text-[12px] text-[var(--muted)]">
-                                    {new Date(rem.scheduledAt).toLocaleString()} &middot;{' '}
-                                    <span className="capitalize">{rem.status}</span>
-                                  </p>
-                                </div>
-                                {rem.status === 'scheduled' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleCancelReminder(rem._id)}
-                                    className="rounded-[4px] border border-[var(--line)] px-3 py-1 text-[12px] font-medium text-[var(--muted)] hover:text-[var(--accent)]"
-                                  >
-                                    Cancel
-                                  </button>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </section>
-                    </div>
+                    <SettingsView
+                      user={user}
+                      themePreference={themePreference}
+                      onThemePreferenceChange={setThemePreference}
+                      reminders={reminders}
+                      onCancelReminder={handleCancelReminder}
+                    />
                   )}
                 </>
               )}
             </>
+          )}
+
+          {selectedCommitment && (
+            <CommitmentDetails
+              commitment={selectedCommitment}
+              reminder={reminderByCommitmentId.get(selectedCommitment._id)}
+              timezone={user?.timezone}
+              onClose={() => setSelectedCommitment(null)}
+              onToggleComplete={handleToggleComplete}
+              onEdit={setEditingCommitment}
+              onDelete={handleDelete}
+            />
           )}
 
           {editingCommitment && (

@@ -24,19 +24,19 @@ function formatUpcomingStamp(isoString, timezone) {
   }
 }
 
-export function UpcomingSection({ commitments, timezone, onViewAll }) {
+export function UpcomingSection({ commitments, timezone, onViewAll, onSelect }) {
   const topThree = commitments.slice(0, 3);
 
   return (
     <section aria-label="Upcoming commitments">
       <div className="flex items-baseline justify-between pb-3">
-        <h2 className="font-serif-editorial text-[20px] font-medium text-[var(--ink)]">
+        <h2 className="font-serif-editorial text-[21px] font-medium text-[var(--ink)]">
           Upcoming
         </h2>
         <button
           type="button"
           onClick={onViewAll}
-          className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--accent)] transition-opacity hover:opacity-80"
+          className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--ink)] transition-colors hover:text-[var(--accent)]"
         >
           <span>View All</span>
           <ArrowRight className="h-3.5 w-3.5" />
@@ -44,7 +44,7 @@ export function UpcomingSection({ commitments, timezone, onViewAll }) {
       </div>
 
       {topThree.length === 0 ? (
-        <div className="border-t border-[var(--line)] py-6">
+        <div className="border-t border-b border-[var(--line)] py-7">
           <p className="text-[13.5px] text-[var(--muted)]">
             Nothing scheduled for the coming days.
           </p>
@@ -52,9 +52,11 @@ export function UpcomingSection({ commitments, timezone, onViewAll }) {
       ) : (
         <div className="border-t border-[var(--line)]">
           {topThree.map((item) => (
-            <div
+            <button
               key={item._id}
-              className="flex items-center justify-between gap-3 border-b border-[var(--line)] py-3"
+              type="button"
+              onClick={() => onSelect?.(item)}
+              className="flex w-full items-center justify-between gap-3 border-b border-[var(--line)] py-3.5 text-left transition-colors duration-150 hover:bg-[var(--surface)]/55"
             >
               <div className="flex min-w-0 items-center gap-4">
                 <span className="font-mono-time shrink-0 text-[12px] text-[var(--muted)]">
@@ -62,10 +64,10 @@ export function UpcomingSection({ commitments, timezone, onViewAll }) {
                 </span>
                 <span className="truncate text-[13.5px] text-[var(--ink)]">{item.title}</span>
               </div>
-              <span className="shrink-0 rounded-[3px] bg-[var(--surface)] px-2.5 py-0.5 text-[11.5px] capitalize text-[var(--muted)]">
+              <span className="shrink-0 rounded bg-[var(--surface)] px-2.5 py-0.5 text-[11.5px] font-medium capitalize text-[var(--muted)]">
                 {item.type}
               </span>
-            </div>
+            </button>
           ))}
         </div>
       )}

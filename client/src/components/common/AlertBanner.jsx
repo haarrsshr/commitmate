@@ -2,15 +2,15 @@ import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
 
 const STYLES = {
   error: {
-    container: 'border-[var(--accent)]/40 bg-[var(--accent)]/8 text-[var(--accent)]',
+    container: 'border-[var(--danger)]/35 bg-[var(--danger)]/8 text-[var(--danger)]',
     icon: AlertCircle,
   },
   success: {
-    container: 'border-[var(--success)]/40 bg-[var(--success)]/10 text-[var(--success)]',
+    container: 'border-[var(--success)]/35 bg-[var(--success)]/10 text-[var(--success)]',
     icon: CheckCircle2,
   },
   info: {
-    container: 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink)]',
+    container: 'border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)]',
     icon: Info,
   },
 };
@@ -24,7 +24,7 @@ export function AlertBanner({ variant = 'error', message }) {
   return (
     <div
       role="alert"
-      className={`flex items-start gap-2.5 rounded-[5px] border px-3.5 py-2.5 text-[13px] ${style.container}`}
+      className={`flex items-start gap-2.5 rounded-md border px-3.5 py-2.5 text-[13px] ${style.container}`}
     >
       <Icon className="mt-0.5 h-4 w-4 shrink-0" />
       <span className="leading-snug">{message}</span>
