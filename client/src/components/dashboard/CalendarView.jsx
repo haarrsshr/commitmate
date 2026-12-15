@@ -4,6 +4,13 @@ import { CommitmentRow } from './CommitmentRow';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+const DOT_COLORS = {
+  task: '#C8442B',
+  meeting: '#D99B26',
+  appointment: '#3F6B4F',
+  event: '#4A89B8',
+};
+
 function toDateKey(date) {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -55,22 +62,42 @@ export function CalendarView({
   const calendarCells = useMemo(() => {
     const firstDayOfWeek = new Date(year, month, 1).getDay();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const prevMonthLastDay = new Date(year, month, 0).getDate();
     const cells = [];
 
-    for (let i = 0; i < firstDayOfWeek; i += 1) {
-      cells.push(null);
+    // Leading days from previous month
+    for (let i = firstDayOfWeek - 1; i >= 0; i -= 1) {
+      const dayNum = prevMonthLastDay - i;
+      const dateObj = new Date(year, month - 1, dayNum);
+      cells.push({
+        day: dayNum,
+        key: toDateKey(dateObj),
+        inCurrentMonth: false,
+      });
     }
+
+    // Current month days
     for (let day = 1; day <= daysInMonth; day += 1) {
       const dateObj = new Date(year, month, day);
       cells.push({
         day,
         key: toDateKey(dateObj),
-        dateObj,
+        inCurrentMonth: true,
       });
     }
+
+    // Trailing days from next month
+    let nextDay = 1;
     while (cells.length % 7 !== 0) {
-      cells.push(null);
+      const dateObj = new Date(year, month + 1, nextDay);
+      cells.push({
+        day: nextDay,
+        key: toDateKey(dateObj),
+        inCurrentMonth: false,
+      });
+      nextDay += 1;
     }
+
     return cells;
   }, [year, month]);
 
@@ -83,18 +110,18 @@ export function CalendarView({
 
   return (
     <div className="space-y-8">
-      {/* Month Controls */}
+      {/* Month Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-serif-editorial text-[22px] font-medium text-[var(--ink)]">
+        <h2 className="font-serif-editorial text-[26px] font-medium tracking-tight text-[var(--ink)]">
           {monthLabel}
         </h2>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-3 text-[13.5px] font-medium text-[var(--ink)]">
           <button
             type="button"
             onClick={() => setCursorDate(new Date(year, month - 1, 1))}
             aria-label="Previous month"
-            className="rounded-[4px] border border-[var(--line)] p-1.5 text-[var(--ink)] transition-colors hover:bg-[var(--surface)]"
+            className="rounded-[4px] p-1 text-[var(--muted)] transition-colors hover:bg-[var(--surface)] hover:text-[var(--ink)]"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -104,7 +131,7 @@ export function CalendarView({
               setCursorDate(new Date(today.getFullYear(), today.getMonth(), 1));
               setSelectedKey(todayKey);
             }}
-            className="rounded-[4px] border border-[var(--line)] px-3 py-1 text-[12.5px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--surface)]"
+            className="rounded-[4px] px-2 py-0.5 transition-colors hover:bg-[var(--surface)]"
           >
             Today
           </button>
@@ -112,92 +139,105 @@ export function CalendarView({
             type="button"
             onClick={() => setCursorDate(new Date(year, month + 1, 1))}
             aria-label="Next month"
-            className="rounded-[4px] border border-[var(--line)] p-1.5 text-[var(--ink)] transition-colors hover:bg-[var(--surface)]"
+            className="rounded-[4px] p-1 text-[var(--muted)] transition-colors hover:bg-[var(--surface)] hover:text-[var(--ink)]"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
       </div>
 
-      {/* Ruled Monthly Grid */}
-      <div className="overflow-hidden rounded-[5px] border border-[var(--line)]">
-        <div className="grid grid-cols-7 border-b border-[var(--line)] bg-[var(--surface)]/70">
+      {/* Spaced Rounded Card Grid */}
+      <div>
+        <div className="mb-2 grid grid-cols-7 gap-2">
           {WEEKDAYS.map((day) => (
             <div
               key={day}
-              className="py-2 text-center text-[11.5px] font-medium uppercase tracking-wider text-[var(--muted)]"
+              className="text-center text-[12px] font-medium text-[var(--muted)]"
             >
               {day}
             </div>
           ))}
         </div>
 
-        <div className="grid grid-cols-7">
-          {calendarCells.map((cell, idx) => {
-            if (!cell) {
-              return (
-                <div
-                  key={`empty-${idx}`}
-                  className="min-h-[68px] border-b border-r border-[var(--line)] bg-[var(--surface)]/20 sm:min-h-[92px]"
-                />
-              );
-            }
-
+        <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+          {calendarCells.map((cell) => {
             const dayItems = commitmentsByDay.get(cell.key) || [];
             const isToday = cell.key === todayKey;
             const isSelected = cell.key === selectedKey;
+
+            if (!cell.inCurrentMonth) {
+              return (
+                <button
+                  key={cell.key}
+                  type="button"
+                  onClick={() => setSelectedKey(cell.key)}
+                  className="flex min-h-[64px] flex-col items-start rounded-[8px] bg-[var(--surface)]/80 p-2 text-left transition-opacity hover:opacity-85 sm:min-h-[104px]"
+                >
+                  <span className="font-mono-time text-[12px] text-[var(--muted)]/65">
+                    {cell.day}
+                  </span>
+                </button>
+              );
+            }
 
             return (
               <button
                 key={cell.key}
                 type="button"
                 onClick={() => setSelectedKey(cell.key)}
-                className={`flex min-h-[68px] flex-col items-start border-b border-r border-[var(--line)] p-1.5 text-left transition-colors sm:min-h-[92px] sm:p-2 ${
+                className={`flex min-h-[64px] flex-col items-start rounded-[8px] border p-1.5 text-left transition-colors sm:min-h-[104px] sm:p-2 ${
                   isSelected
-                    ? 'bg-[var(--surface)]/80'
-                    : 'bg-transparent hover:bg-[var(--surface)]/35'
+                    ? 'border-[1.5px] border-[var(--ink)]/55 bg-[#FBF8F2] dark:bg-[var(--surface)]/50'
+                    : 'border-[var(--line)] bg-[#FBF8F2]/85 hover:border-[var(--muted)]/60 dark:bg-[var(--bg)]'
                 }`}
               >
                 <span
-                  className={`font-mono-time inline-flex h-6 w-6 items-center justify-center rounded-full text-[12px] ${
+                  className={`font-mono-time inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[12px] ${
                     isToday
                       ? 'bg-[var(--accent)] font-medium text-white'
-                      : isSelected
-                      ? 'font-semibold text-[var(--accent)]'
-                      : 'text-[var(--ink)]'
+                      : 'text-[var(--muted)]'
                   }`}
                 >
                   {cell.day}
                 </span>
 
-                {/* Desktop item previews */}
-                <div className="mt-1 hidden w-full space-y-0.5 sm:block">
+                {/* Desktop item pills with colored dots */}
+                <div className="mt-1.5 hidden w-full space-y-1 sm:block">
                   {dayItems.slice(0, 2).map((item) => (
-                    <p
+                    <div
                       key={item._id}
-                      className={`truncate rounded-[2px] px-1 py-0.5 text-[10.5px] ${
-                        item.status === 'completed'
-                          ? 'text-[var(--muted)] line-through'
-                          : 'bg-[var(--surface)] text-[var(--ink)]'
-                      }`}
+                      className="flex items-center gap-1.5 rounded-[5px] bg-[var(--surface)] px-2 py-1"
                     >
-                      {item.title}
-                    </p>
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: DOT_COLORS[item.type] || DOT_COLORS.task }}
+                      />
+                      <span
+                        className={`truncate text-[11px] font-medium ${
+                          item.status === 'completed'
+                            ? 'text-[var(--muted)] line-through'
+                            : 'text-[var(--ink)]'
+                        }`}
+                      >
+                        {item.title}
+                      </span>
+                    </div>
                   ))}
                   {dayItems.length > 2 && (
-                    <p className="px-1 text-[10px] font-medium text-[var(--accent)]">
+                    <p className="px-1 text-[10.5px] font-medium text-[var(--accent)]">
                       +{dayItems.length - 2} more
                     </p>
                   )}
                 </div>
 
-                {/* Mobile dot indicator */}
+                {/* Mobile dot indicators */}
                 {dayItems.length > 0 && (
                   <div className="mt-auto flex gap-0.5 sm:hidden">
                     {dayItems.slice(0, 3).map((item) => (
                       <span
                         key={item._id}
-                        className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]"
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{ backgroundColor: DOT_COLORS[item.type] || DOT_COLORS.task }}
                       />
                     ))}
                   </div>
