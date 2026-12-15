@@ -1,6 +1,7 @@
 import { Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertBanner } from '../components/common/AlertBanner';
+import { CalendarView } from '../components/dashboard/CalendarView';
 import { CommitmentList } from '../components/dashboard/CommitmentList';
 import { CommitmentRow } from '../components/dashboard/CommitmentRow';
 import { CompletedEmptyState } from '../components/dashboard/CompletedEmptyState';
@@ -259,25 +260,6 @@ export function Dashboard() {
     });
   }, [commitments, statusFilter, typeFilter, searchQuery]);
 
-  const calendarGroups = useMemo(() => {
-    const groups = new Map();
-    const scheduled = commitments
-      .filter((c) => c.status !== 'cancelled' && c.startAt)
-      .sort((a, b) => new Date(a.startAt) - new Date(b.startAt));
-
-    for (const item of scheduled) {
-      const key = new Date(item.startAt).toLocaleDateString('en-US', {
-        weekday: 'long',
-        month: 'long',
-        day: 'numeric',
-        year: 'numeric',
-      });
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(item);
-    }
-    return Array.from(groups.entries());
-  }, [commitments]);
-
   const tabTitles = {
     today: null,
     calendar: { title: 'Calendar', subtitle: 'Your scheduled commitments by day.' },
@@ -306,6 +288,7 @@ export function Dashboard() {
             <ConfirmationPreview
               initialText={previewState.text}
               initialParsed={previewState.parsed}
+              initialDate={previewState.date || ''}
               initialSource={previewState.source}
               aiNotice={previewState.aiNotice}
               userEmail={user?.email}
@@ -372,36 +355,23 @@ export function Dashboard() {
 
                   {/* CALENDAR */}
                   {activeTab === 'calendar' && (
-                    <div className="space-y-8">
-                      {calendarGroups.length === 0 ? (
-                        <div className="border-t border-b border-[var(--line)] py-10 text-center">
-                          <p className="text-[14px] text-[var(--muted)]">
-                            No dated commitments yet. Add a date and time to view your calendar.
-                          </p>
-                        </div>
-                      ) : (
-                        calendarGroups.map(([dateLabel, items]) => (
-                          <section key={dateLabel}>
-                            <h2 className="font-serif-editorial border-b border-[var(--line)] pb-2 text-[18px] font-medium text-[var(--ink)]">
-                              {dateLabel}
-                            </h2>
-                            <div>
-                              {items.map((item) => (
-                                <CommitmentRow
-                                  key={item._id}
-                                  commitment={item}
-                                  reminder={reminderByCommitmentId.get(item._id)}
-                                  timezone={user?.timezone}
-                                  onToggleComplete={handleToggleComplete}
-                                  onEdit={setEditingCommitment}
-                                  onDelete={handleDelete}
-                                />
-                              ))}
-                            </div>
-                          </section>
-                        ))
-                      )}
-                    </div>
+                    <CalendarView
+                      commitments={commitments}
+                      reminderByCommitmentId={reminderByCommitmentId}
+                      timezone={user?.timezone}
+                      onToggleComplete={handleToggleComplete}
+                      onEdit={setEditingCommitment}
+                      onDelete={handleDelete}
+                      onAddForDate={(dateStr) =>
+                        setPreviewState({
+                          text: '',
+                          parsed: null,
+                          date: dateStr,
+                          source: 'manual',
+                          aiNotice: '',
+                        })
+                      }
+                    />
                   )}
 
                   {/* ALL COMMITMENTS */}

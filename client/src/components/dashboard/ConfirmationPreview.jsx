@@ -17,6 +17,7 @@ function splitIsoDateAndTime(isoString) {
 export function ConfirmationPreview({
   initialText = '',
   initialParsed = null,
+  initialDate = '',
   initialSource = 'text',
   aiNotice = '',
   userEmail,
@@ -30,7 +31,7 @@ export function ConfirmationPreview({
   const [editingSource, setEditingSource] = useState(false);
 
   const [title, setTitle] = useState(initialParsed?.title || initialText);
-  const [date, setDate] = useState(parsedDateTime.date || todayStr);
+  const [date, setDate] = useState(parsedDateTime.date || initialDate || todayStr);
   const [time, setTime] = useState(parsedDateTime.time || '11:00');
   const [type, setType] = useState(initialParsed?.type || 'task');
   const [reminderLead, setReminderLead] = useState(
