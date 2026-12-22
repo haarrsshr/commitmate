@@ -15,11 +15,26 @@ const SUPPORTED_MIME_TYPES = new Set([
   'audio/mp3',
 ]);
 
-function buildAudioPrompt(timezone, nowIso) {
+function formatLocalReference(now, timezone) {
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      dateStyle: 'full',
+      timeStyle: 'short',
+      timeZone: timezone,
+    }).format(now);
+  } catch {
+    return now.toISOString();
+  }
+}
+
+function buildAudioPrompt(timezone, now) {
+  const nowIso = now.toISOString();
+  const localNow = formatLocalReference(now, timezone);
   return [
     'You are CommitMate Audio AI. Listen to the user voice recording in English, Hindi, or Hinglish.',
     'Transcribe what the user said into "transcript", and extract a structured personal commitment.',
-    `Current reference timestamp: ${nowIso}`,
+    `Current local date/time in user timezone: ${localNow}`,
+    `Current UTC timestamp: ${nowIso}`,
     `User timezone: ${timezone}`,
     'Return ONLY a valid JSON object matching this schema:',
     '{',
@@ -67,7 +82,7 @@ export async function parseAudioWithGemini({
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       systemInstruction: {
-        parts: [{ text: buildAudioPrompt(timezone, now.toISOString()) }],
+        parts: [{ text: buildAudioPrompt(timezone, now) }],
       },
       contents: [
         {

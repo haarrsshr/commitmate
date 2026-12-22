@@ -13,11 +13,26 @@ export const aiParsedCommitmentSchema = z.object({
   needsClarification: z.boolean().optional().default(false),
 });
 
-function buildSystemPrompt(timezone, nowIso) {
+function formatLocalReference(now, timezone) {
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      dateStyle: 'full',
+      timeStyle: 'short',
+      timeZone: timezone,
+    }).format(now);
+  } catch {
+    return now.toISOString();
+  }
+}
+
+function buildSystemPrompt(timezone, now) {
+  const nowIso = now.toISOString();
+  const localNow = formatLocalReference(now, timezone);
   return [
     'You are CommitMate AI, an assistant that extracts structured personal commitments from natural language.',
     'You understand English, Hindi (Devanagari), and Hinglish (Hindi written in Latin script, e.g. "Kal shaam 6 baje bijli ka bill bharna hai").',
-    `Current reference timestamp: ${nowIso}`,
+    `Current local date/time in user timezone: ${localNow}`,
+    `Current UTC timestamp: ${nowIso}`,
     `User timezone: ${timezone}`,
     'Return ONLY a valid JSON object matching this schema:',
     '{',
@@ -58,7 +73,7 @@ export async function parseCommitmentWithGemini({
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       systemInstruction: {
-        parts: [{ text: buildSystemPrompt(timezone, now.toISOString()) }],
+        parts: [{ text: buildSystemPrompt(timezone, now) }],
       },
       contents: [
         {
