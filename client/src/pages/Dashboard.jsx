@@ -652,6 +652,7 @@ export function Dashboard() {
           {editingCommitment && (
             <EditCommitmentModal
               commitment={editingCommitment}
+              reminder={reminderByCommitmentId.get(editingCommitment._id)}
               onClose={() => setEditingCommitment(null)}
               onSave={handleSaveEdit}
             />

@@ -11,12 +11,28 @@ function toLocalDateTimeInput(isoString) {
   return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
 }
 
-export function EditCommitmentModal({ commitment, onClose, onSave }) {
+function getInitialReminderLead(commitment, reminder) {
+  if (!reminder || reminder.status === 'cancelled') return 'none';
+  if (commitment?.startAt && reminder?.scheduledAt) {
+    const diffMin = Math.round(
+      (new Date(commitment.startAt) - new Date(reminder.scheduledAt)) / 60000
+    );
+    if (diffMin <= 0) return '0';
+    if (diffMin === 30 || diffMin === 60) return String(diffMin);
+    return String(diffMin);
+  }
+  return '30';
+}
+
+export function EditCommitmentModal({ commitment, reminder = null, onClose, onSave }) {
   const [title, setTitle] = useState(commitment.title || '');
   const [description, setDescription] = useState(commitment.description || '');
   const [type, setType] = useState(commitment.type || 'task');
   const [status, setStatus] = useState(commitment.status || 'pending');
   const [startAt, setStartAt] = useState(toLocalDateTimeInput(commitment.startAt));
+  const [reminderLead, setReminderLead] = useState(() =>
+    getInitialReminderLead(commitment, reminder)
+  );
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -29,6 +45,9 @@ export function EditCommitmentModal({ commitment, onClose, onSave }) {
       return;
     }
 
+    const resolvedReminderMinutes =
+      reminderLead === 'none' ? null : Number(reminderLead);
+
     setSaving(true);
     try {
       await onSave(commitment._id, {
@@ -37,6 +56,7 @@ export function EditCommitmentModal({ commitment, onClose, onSave }) {
         type,
         status,
         startAt: startAt ? new Date(startAt).toISOString() : null,
+        reminderMinutes: Number.isNaN(resolvedReminderMinutes) ? null : resolvedReminderMinutes,
       });
       onClose();
     } catch (err) {
@@ -123,18 +143,41 @@ export function EditCommitmentModal({ commitment, onClose, onSave }) {
             </div>
           </div>
 
-          <div>
-            <label htmlFor="edit-start" className="mb-1.5 block text-[13px] font-medium text-[var(--ink)]">
-              Date &amp; time
-            </label>
-            <input
-              id="edit-start"
-              type="datetime-local"
-              value={startAt}
-              onChange={(e) => setStartAt(e.target.value)}
-              disabled={saving}
-              className="font-mono-time w-full rounded-[5px] border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2 text-sm text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
-            />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="edit-start" className="mb-1.5 block text-[13px] font-medium text-[var(--ink)]">
+                Date &amp; time
+              </label>
+              <input
+                id="edit-start"
+                type="datetime-local"
+                value={startAt}
+                onChange={(e) => setStartAt(e.target.value)}
+                disabled={saving}
+                className="font-mono-time w-full rounded-[5px] border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2 text-sm text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="edit-reminder" className="mb-1.5 block text-[13px] font-medium text-[var(--ink)]">
+                Email reminder
+              </label>
+              <select
+                id="edit-reminder"
+                value={reminderLead}
+                onChange={(e) => setReminderLead(e.target.value)}
+                disabled={saving}
+                className="w-full rounded-[5px] border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2 text-sm text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+              >
+                <option value="30">30 minutes before</option>
+                <option value="60">1 hour before</option>
+                <option value="0">At time of commitment</option>
+                <option value="none">No reminder</option>
+                {!['30', '60', '0', 'none'].includes(reminderLead) && (
+                  <option value={reminderLead}>{reminderLead} minutes before</option>
+                )}
+              </select>
+            </div>
           </div>
 
           <div>
