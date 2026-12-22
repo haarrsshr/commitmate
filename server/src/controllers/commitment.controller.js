@@ -122,12 +122,17 @@ export function createCommitmentController() {
         'startAt',
         'endAt',
         'timezone',
+        'markedOverdueAt',
       ];
 
       for (const field of allowedFields) {
         if (req.body[field] !== undefined) {
           commitment[field] = req.body[field];
         }
+      }
+
+      if (commitment.status === 'completed') {
+        commitment.markedOverdueAt = null;
       }
 
       if (commitment.startAt && commitment.endAt && commitment.endAt < commitment.startAt) {

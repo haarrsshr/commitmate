@@ -52,6 +52,10 @@ const commitmentSchema = new mongoose.Schema(
       enum: ['english', 'hindi', 'hinglish', 'unknown'],
       default: 'unknown',
     },
+    markedOverdueAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,

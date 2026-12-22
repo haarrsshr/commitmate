@@ -13,6 +13,7 @@ import { EditCommitmentModal } from '../components/dashboard/EditCommitmentModal
 import { MobileNavigation } from '../components/dashboard/MobileNavigation';
 import { QuickAdd } from '../components/dashboard/QuickAdd';
 import { QuickStats } from '../components/dashboard/QuickStats';
+import { ReminderPopupModal } from '../components/dashboard/ReminderPopupModal';
 import { SettingsView } from '../components/dashboard/SettingsView';
 import { Sidebar } from '../components/dashboard/Sidebar';
 import { TodaysCommitments } from '../components/dashboard/TodaysCommitments';
@@ -42,6 +43,19 @@ function resolveEffectiveTheme(preference) {
   }
   return preference === 'dark' ? 'dark' : 'light';
 }
+
+function readAckList(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+const FOLLOWUP_DELAY_MS = 30 * 60 * 1000;
+const MAX_POPUP_AGE_MS = 24 * 60 * 60 * 1000;
 
 export function Dashboard() {
   const { user, isAuthenticated, logout } = useAuth();
@@ -92,6 +106,13 @@ export function Dashboard() {
   const [editingCommitment, setEditingCommitment] = useState(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState(null);
+  const [ackSentIds, setAckSentIds] = useState(() =>
+    readAckList('commitmate_ack_sent_reminders')
+  );
+  const [ackFollowupIds, setAckFollowupIds] = useState(() =>
+    readAckList('commitmate_ack_followup_reminders')
+  );
+  const [popupTick, setPopupTick] = useState(() => Date.now());
 
   const loadData = useCallback(async () => {
     if (!isAuthenticated) {
@@ -120,6 +141,60 @@ export function Dashboard() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // Poll reminders every 30s and tick for 30-min follow-up checks
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+
+    const syncReminders = () => {
+      setPopupTick(Date.now());
+      fetchReminders().then(setReminders).catch(() => {});
+    };
+
+    const interval = setInterval(syncReminders, 30_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') syncReminders();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [isAuthenticated]);
+
+  function markAck(key, id, setter) {
+    setter((prev) => {
+      if (prev.includes(id)) return prev;
+      const next = [...prev.slice(-100), id];
+      localStorage.setItem(key, JSON.stringify(next));
+      return next;
+    });
+  }
+
+  async function handleDismissSentPopup(reminder) {
+    markAck('commitmate_ack_sent_reminders', reminder._id, setAckSentIds);
+  }
+
+  async function handleFollowupComplete(reminder, commitment) {
+    const updated = await updateCommitment(commitment._id, { status: 'completed' });
+    if (updated) {
+      setCommitments((prev) => prev.map((c) => (c._id === commitment._id ? updated : c)));
+    }
+    markAck('commitmate_ack_sent_reminders', reminder._id, setAckSentIds);
+    markAck('commitmate_ack_followup_reminders', reminder._id, setAckFollowupIds);
+  }
+
+  async function handleFollowupOverdue(reminder, commitment) {
+    const updated = await updateCommitment(commitment._id, {
+      markedOverdueAt: new Date().toISOString(),
+    });
+    if (updated) {
+      setCommitments((prev) => prev.map((c) => (c._id === commitment._id ? updated : c)));
+    }
+    markAck('commitmate_ack_sent_reminders', reminder._id, setAckSentIds);
+    markAck('commitmate_ack_followup_reminders', reminder._id, setAckFollowupIds);
+  }
 
   function requireAuthForAction(action) {
     if (isAuthenticated) return true;
@@ -357,7 +432,7 @@ export function Dashboard() {
       }
 
       const d = new Date(item.startAt);
-      if (d < now) {
+      if (Boolean(item.markedOverdueAt) || d < now) {
         overdueCount += 1;
       }
       if (d <= endOfToday) {
@@ -405,7 +480,11 @@ export function Dashboard() {
         }
       }
       if (statusFilter === 'overdue') {
-        if (item.status !== 'pending' || !item.startAt || new Date(item.startAt) >= now) {
+        const isItemOverdue =
+          item.status === 'pending' &&
+          (Boolean(item.markedOverdueAt) ||
+            (Boolean(item.startAt) && new Date(item.startAt) < now));
+        if (!isItemOverdue) {
           return false;
         }
       }
@@ -428,6 +507,44 @@ export function Dashboard() {
       return new Date(a.startAt) - new Date(b.startAt);
     });
   }, [commitments, statusFilter, typeFilter, sortBy, searchQuery]);
+
+  const activeReminderPopup = useMemo(() => {
+    if (!isAuthenticated || commitments.length === 0 || reminders.length === 0) {
+      return null;
+    }
+
+    const commitmentMap = new Map(commitments.map((c) => [c._id, c]));
+
+    // Priority 1: 30-minute follow-up check-in
+    for (const rem of reminders) {
+      if (rem.status !== 'sent' || !rem.sentAt) continue;
+      const elapsed = popupTick - new Date(rem.sentAt).getTime();
+      if (elapsed < FOLLOWUP_DELAY_MS || elapsed > MAX_POPUP_AGE_MS) continue;
+      if (ackFollowupIds.includes(rem._id)) continue;
+
+      const cId = typeof rem.commitmentId === 'object' ? rem.commitmentId?._id : rem.commitmentId;
+      const commitment = commitmentMap.get(cId);
+      if (commitment && commitment.status === 'pending' && !commitment.markedOverdueAt) {
+        return { mode: 'followup', reminder: rem, commitment };
+      }
+    }
+
+    // Priority 2: Email reminder sent notification
+    for (const rem of reminders) {
+      if (rem.status !== 'sent' || !rem.sentAt) continue;
+      const elapsed = popupTick - new Date(rem.sentAt).getTime();
+      if (elapsed < 0 || elapsed > MAX_POPUP_AGE_MS) continue;
+      if (ackSentIds.includes(rem._id)) continue;
+
+      const cId = typeof rem.commitmentId === 'object' ? rem.commitmentId?._id : rem.commitmentId;
+      const commitment = commitmentMap.get(cId);
+      if (commitment && commitment.status === 'pending') {
+        return { mode: 'sent', reminder: rem, commitment };
+      }
+    }
+
+    return null;
+  }, [isAuthenticated, commitments, reminders, ackSentIds, ackFollowupIds, popupTick]);
 
   const tabTitles = {
     today: null,
@@ -665,6 +782,15 @@ export function Dashboard() {
               setPendingAction(null);
             }}
             onSuccess={handleAuthSuccess}
+          />
+
+          <ReminderPopupModal
+            popup={activeReminderPopup}
+            userEmail={user?.email}
+            timezone={user?.timezone}
+            onDismissSent={handleDismissSentPopup}
+            onConfirmComplete={handleFollowupComplete}
+            onMarkOverdue={handleFollowupOverdue}
           />
         </div>
       </main>

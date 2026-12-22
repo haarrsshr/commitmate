@@ -91,6 +91,7 @@ export const updateCommitmentSchema = z.object({
       endAt: optionalDateSchema,
       timezone: z.string().trim().min(1).max(64).optional(),
       reminderMinutes: z.number().int().min(0).max(10080).nullable().optional(),
+      markedOverdueAt: optionalDateSchema,
     })
     .refine((data) => Object.keys(data).length > 0, {
       message: 'At least one field must be provided for update',

@@ -74,8 +74,8 @@ export function CommitmentRow({
   const isOverdue =
     !isCompleted &&
     commitment.status === 'pending' &&
-    Boolean(commitment.startAt) &&
-    new Date(commitment.startAt) < new Date();
+    (Boolean(commitment.markedOverdueAt) ||
+      (Boolean(commitment.startAt) && new Date(commitment.startAt) < new Date()));
 
   const timeLabel = formatTime(commitment.startAt, timezone, showDate);
   const reminderLabel = !isCompleted ? getReminderText(reminder, commitment.startAt) : null;
