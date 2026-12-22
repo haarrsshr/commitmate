@@ -55,7 +55,7 @@ export function DashboardHeader({
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div>
         <h1 className="font-serif-editorial text-[30px] font-medium leading-tight tracking-tight text-[var(--ink)] sm:text-[36px]">
-          {titleOverride || `${greeting}, ${firstName}`}
+          {titleOverride || (firstName ? `${greeting}, ${firstName}` : greeting)}
         </h1>
         <p className="mt-1 text-[14px] text-[var(--muted)]">
           {subtitleOverride || "Keep going. You're doing great!"}

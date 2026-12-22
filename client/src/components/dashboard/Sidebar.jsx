@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Home,
   ListTodo,
+  LogIn,
   LogOut,
   Moon,
   PanelLeftClose,
@@ -30,6 +31,7 @@ export function Sidebar({
   user,
   theme,
   onToggleTheme,
+  onSignIn,
   onLogout,
 }) {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -202,60 +204,77 @@ export function Sidebar({
           )}
         </div>
 
-        {/* User Profile Row */}
+        {/* User Profile Row or Guest Sign In */}
         <div
           className={`relative border-t border-[var(--line)] py-3 ${
             collapsed ? 'flex justify-center px-2' : 'px-4'
           }`}
           ref={profileRef}
         >
-          <button
-            type="button"
-            onClick={() => setProfileMenuOpen((prev) => !prev)}
-            title={collapsed ? `${user?.name} (${user?.email})` : undefined}
-            aria-label="Account menu"
-            className={`flex items-center text-left transition-opacity hover:opacity-90 ${
-              collapsed ? 'justify-center' : 'w-full justify-between gap-2'
-            }`}
-          >
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-semibold text-white">
-                {initial}
-              </span>
-              {!collapsed && (
-                <div className="min-w-0">
-                  <p className="truncate text-[13px] font-medium text-[var(--ink)]">
-                    {user?.name}
-                  </p>
-                  <p className="truncate text-[11px] text-[var(--muted)]">{user?.email}</p>
-                </div>
-              )}
-            </div>
-            {!collapsed && <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />}
-          </button>
-
-          {profileMenuOpen && (
-            <div
-              className={`absolute bottom-full z-50 mb-2 rounded-md border border-[var(--line-strong)] bg-[var(--bg)] p-1.5 shadow-sm ${
-                collapsed ? 'left-3 w-44' : 'left-3 right-3'
-              }`}
-            >
-              {collapsed && (
-                <div className="border-b border-[var(--line)] px-2.5 py-1.5">
-                  <p className="truncate text-xs font-medium text-[var(--ink)]">{user?.name}</p>
-                  <p className="truncate text-[11px] text-[var(--muted)]">{user?.email}</p>
-                </div>
-              )}
+          {user ? (
+            <>
               <button
                 type="button"
-                onClick={handleLogoutClick}
-                disabled={loggingOut}
-                className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-[13px] font-medium text-[var(--danger)] transition-colors hover:bg-[var(--surface)] disabled:opacity-50"
+                onClick={() => setProfileMenuOpen((prev) => !prev)}
+                title={collapsed ? `${user?.name} (${user?.email})` : undefined}
+                aria-label="Account menu"
+                className={`flex items-center text-left transition-opacity hover:opacity-90 ${
+                  collapsed ? 'justify-center' : 'w-full justify-between gap-2'
+                }`}
               >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>{loggingOut ? 'Signing out...' : 'Sign out'}</span>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-semibold text-white">
+                    {initial}
+                  </span>
+                  {!collapsed && (
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-medium text-[var(--ink)]">
+                        {user?.name}
+                      </p>
+                      <p className="truncate text-[11px] text-[var(--muted)]">{user?.email}</p>
+                    </div>
+                  )}
+                </div>
+                {!collapsed && <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />}
               </button>
-            </div>
+
+              {profileMenuOpen && (
+                <div
+                  className={`absolute bottom-full z-50 mb-2 rounded-md border border-[var(--line-strong)] bg-[var(--bg)] p-1.5 shadow-sm ${
+                    collapsed ? 'left-3 w-44' : 'left-3 right-3'
+                  }`}
+                >
+                  {collapsed && (
+                    <div className="border-b border-[var(--line)] px-2.5 py-1.5">
+                      <p className="truncate text-xs font-medium text-[var(--ink)]">{user?.name}</p>
+                      <p className="truncate text-[11px] text-[var(--muted)]">{user?.email}</p>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleLogoutClick}
+                    disabled={loggingOut}
+                    className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-[13px] font-medium text-[var(--danger)] transition-colors hover:bg-[var(--surface)] disabled:opacity-50"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>{loggingOut ? 'Signing out...' : 'Sign out'}</span>
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onSignIn}
+              title={collapsed ? 'Sign in' : undefined}
+              aria-label="Sign in"
+              className={`flex items-center justify-center gap-2 rounded-md bg-[var(--accent)] text-[13px] font-medium text-white transition-colors hover:bg-[var(--accent-hover)] ${
+                collapsed ? 'h-9 w-9' : 'w-full px-3 py-2'
+              }`}
+            >
+              <LogIn className="h-4 w-4 shrink-0" />
+              {!collapsed && <span>Sign in</span>}
+            </button>
           )}
         </div>
       </div>

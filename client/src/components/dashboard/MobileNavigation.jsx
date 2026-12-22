@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Home,
   ListTodo,
+  LogIn,
   LogOut,
   Moon,
   Settings,
@@ -21,8 +22,10 @@ const MOBILE_TABS = [
 export function MobileNavigation({
   activeTab,
   onTabChange,
+  isAuthenticated,
   theme,
   onToggleTheme,
+  onSignIn,
   onLogout,
 }) {
   const isDark = theme === 'dark';
@@ -41,14 +44,24 @@ export function MobileNavigation({
           >
             {isDark ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
           </button>
-          <button
-            type="button"
-            onClick={onLogout}
-            aria-label="Sign out"
-            className="rounded-md p-2 text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--danger)]"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
+          {isAuthenticated ? (
+            <button
+              type="button"
+              onClick={onLogout}
+              aria-label="Sign out"
+              className="rounded-md p-2 text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--danger)]"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onSignIn}
+              className="ml-1 rounded-md bg-[var(--accent)] px-2.5 py-1.5 text-xs font-medium text-white hover:bg-[var(--accent-hover)]"
+            >
+              Sign in
+            </button>
+          )}
         </div>
       </header>
 

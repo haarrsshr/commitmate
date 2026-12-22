@@ -1,6 +1,7 @@
 import { Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertBanner } from '../components/common/AlertBanner';
+import { AuthModal } from '../components/common/AuthModal';
 import { CalendarView } from '../components/dashboard/CalendarView';
 import { CommitmentDetails } from '../components/dashboard/CommitmentDetails';
 import { CommitmentList } from '../components/dashboard/CommitmentList';
@@ -43,8 +44,8 @@ function resolveEffectiveTheme(preference) {
 }
 
 export function Dashboard() {
-  const { user, logout } = useAuth();
-  const firstName = user?.name?.split(' ')[0] || 'there';
+  const { user, isAuthenticated, logout } = useAuth();
+  const firstName = user?.name?.split(' ')[0] || '';
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -89,8 +90,17 @@ export function Dashboard() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCommitment, setSelectedCommitment] = useState(null);
   const [editingCommitment, setEditingCommitment] = useState(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [pendingAction, setPendingAction] = useState(null);
 
   const loadData = useCallback(async () => {
+    if (!isAuthenticated) {
+      setCommitments([]);
+      setReminders([]);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError('');
     try {
@@ -105,13 +115,22 @@ export function Dashboard() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isAuthenticated]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
+  function requireAuthForAction(action) {
+    if (isAuthenticated) return true;
+    setPendingAction(action);
+    setAuthModalOpen(true);
+    return false;
+  }
+
   async function handleReviewWithAi(text) {
+    if (!requireAuthForAction({ type: 'review', text })) return;
+
     if (!text) {
       setPreviewState({ text: '', parsed: null, source: 'manual', aiNotice: '' });
       return;
@@ -143,6 +162,8 @@ export function Dashboard() {
   }
 
   async function handleVoiceCapture({ audioBase64, mimeType }) {
+    if (!requireAuthForAction({ type: 'voice', audioBase64, mimeType })) return;
+
     setParsingAi(true);
     setError('');
     try {
@@ -158,6 +179,80 @@ export function Dashboard() {
       setError(getApiErrorMessage(err, 'Could not process voice recording.'));
     } finally {
       setParsingAi(false);
+    }
+  }
+
+  function handleOpenManual(text = '', date = '') {
+    if (!requireAuthForAction({ type: 'manual', text, date })) return;
+    setPreviewState({ text, parsed: null, date, source: 'manual', aiNotice: '' });
+  }
+
+  async function handleAuthSuccess() {
+    setAuthModalOpen(false);
+    const action = pendingAction;
+    setPendingAction(null);
+    if (!action) return;
+
+    if (action.type === 'manual') {
+      setPreviewState({
+        text: action.text || '',
+        parsed: null,
+        date: action.date || '',
+        source: 'manual',
+        aiNotice: '',
+      });
+      return;
+    }
+
+    if (action.type === 'review') {
+      if (!action.text) {
+        setPreviewState({ text: '', parsed: null, source: 'manual', aiNotice: '' });
+        return;
+      }
+      setParsingAi(true);
+      try {
+        const data = await parseCommitmentText(action.text);
+        setPreviewState({
+          text: action.text,
+          parsed: data?.parsed || null,
+          source: 'text',
+          aiNotice: '',
+        });
+      } catch (err) {
+        setPreviewState({
+          text: action.text,
+          parsed: null,
+          source: 'text',
+          aiNotice: getApiErrorMessage(
+            err,
+            'AI parsing unavailable right now—you can review and save manually.'
+          ),
+        });
+      } finally {
+        setParsingAi(false);
+      }
+      return;
+    }
+
+    if (action.type === 'voice') {
+      setParsingAi(true);
+      try {
+        const data = await parseCommitmentAudio({
+          audioBase64: action.audioBase64,
+          mimeType: action.mimeType,
+        });
+        const parsed = data?.parsed || null;
+        setPreviewState({
+          text: parsed?.transcript || '[Voice recording]',
+          parsed,
+          source: 'voice',
+          aiNotice: '',
+        });
+      } catch (err) {
+        setError(getApiErrorMessage(err, 'Could not process voice recording.'));
+      } finally {
+        setParsingAi(false);
+      }
     }
   }
 
@@ -363,6 +458,7 @@ export function Dashboard() {
         onToggleTheme={() =>
           setThemePreference(effectiveTheme === 'light' ? 'dark' : 'light')
         }
+        onSignIn={() => setAuthModalOpen(true)}
         onLogout={logout}
       />
 
@@ -372,10 +468,12 @@ export function Dashboard() {
           setPreviewState(null);
           setActiveTab(tab);
         }}
+        isAuthenticated={isAuthenticated}
         theme={effectiveTheme}
         onToggleTheme={() =>
           setThemePreference(effectiveTheme === 'light' ? 'dark' : 'light')
         }
+        onSignIn={() => setAuthModalOpen(true)}
         onLogout={logout}
       />
 
@@ -411,9 +509,7 @@ export function Dashboard() {
                 <QuickAdd
                   parsing={parsingAi}
                   onReview={handleReviewWithAi}
-                  onManual={(text) =>
-                    setPreviewState({ text, parsed: null, source: 'manual', aiNotice: '' })
-                  }
+                  onManual={(text) => handleOpenManual(text)}
                   onVoiceCapture={handleVoiceCapture}
                   onVoiceError={(msg) => setError(msg)}
                 />
@@ -470,15 +566,7 @@ export function Dashboard() {
                       onToggleComplete={handleToggleComplete}
                       onEdit={setEditingCommitment}
                       onDelete={handleDelete}
-                      onAddForDate={(dateStr) =>
-                        setPreviewState({
-                          text: '',
-                          parsed: null,
-                          date: dateStr,
-                          source: 'manual',
-                          aiNotice: '',
-                        })
-                      }
+                      onAddForDate={(dateStr) => handleOpenManual('', dateStr)}
                     />
                   )}
 
@@ -497,9 +585,7 @@ export function Dashboard() {
                       onTypeFilterChange={setTypeFilter}
                       onSortChange={setSortBy}
                       onSearchChange={setSearchQuery}
-                      onAddNew={() =>
-                        setPreviewState({ text: '', parsed: null, source: 'manual', aiNotice: '' })
-                      }
+                      onAddNew={() => handleOpenManual('')}
                       onSelect={setSelectedCommitment}
                       onToggleComplete={handleToggleComplete}
                       onEdit={setEditingCommitment}
@@ -570,6 +656,15 @@ export function Dashboard() {
               onSave={handleSaveEdit}
             />
           )}
+
+          <AuthModal
+            isOpen={authModalOpen}
+            onClose={() => {
+              setAuthModalOpen(false);
+              setPendingAction(null);
+            }}
+            onSuccess={handleAuthSuccess}
+          />
         </div>
       </main>
     </div>
