@@ -59,7 +59,7 @@ export function DashboardHeader({
 
   useEffect(() => {
     const updateNow = () => setNow(new Date());
-    const interval = setInterval(updateNow, 30_000);
+    const interval = setInterval(updateNow, 10_000);
     document.addEventListener('visibilitychange', updateNow);
     return () => {
       clearInterval(interval);

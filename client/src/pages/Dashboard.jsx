@@ -142,24 +142,22 @@ export function Dashboard() {
     loadData();
   }, [loadData]);
 
-  // Poll reminders every 30s and tick for 30-min follow-up checks
+  // Poll reminders every 10s while visible and tick for 30-min follow-up checks
   useEffect(() => {
     if (!isAuthenticated) return undefined;
 
     const syncReminders = () => {
+      if (document.visibilityState !== 'visible') return;
       setPopupTick(Date.now());
       fetchReminders().then(setReminders).catch(() => {});
     };
 
-    const interval = setInterval(syncReminders, 30_000);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') syncReminders();
-    };
-    document.addEventListener('visibilitychange', onVisible);
+    const interval = setInterval(syncReminders, 10_000);
+    document.addEventListener('visibilitychange', syncReminders);
 
     return () => {
       clearInterval(interval);
-      document.removeEventListener('visibilitychange', onVisible);
+      document.removeEventListener('visibilitychange', syncReminders);
     };
   }, [isAuthenticated]);
 
@@ -177,23 +175,44 @@ export function Dashboard() {
   }
 
   async function handleFollowupComplete(reminder, commitment) {
-    const updated = await updateCommitment(commitment._id, { status: 'completed' });
-    if (updated) {
-      setCommitments((prev) => prev.map((c) => (c._id === commitment._id ? updated : c)));
-    }
+    const prevCommitments = commitments;
+    setCommitments((prev) =>
+      prev.map((c) =>
+        c._id === commitment._id ? { ...c, status: 'completed', markedOverdueAt: null } : c
+      )
+    );
     markAck('commitmate_ack_sent_reminders', reminder._id, setAckSentIds);
     markAck('commitmate_ack_followup_reminders', reminder._id, setAckFollowupIds);
+
+    try {
+      const updated = await updateCommitment(commitment._id, { status: 'completed' });
+      if (updated) {
+        setCommitments((prev) => prev.map((c) => (c._id === commitment._id ? updated : c)));
+      }
+    } catch (err) {
+      setCommitments(prevCommitments);
+      setError(getApiErrorMessage(err, 'Failed to update commitment status.'));
+    }
   }
 
   async function handleFollowupOverdue(reminder, commitment) {
-    const updated = await updateCommitment(commitment._id, {
-      markedOverdueAt: new Date().toISOString(),
-    });
-    if (updated) {
-      setCommitments((prev) => prev.map((c) => (c._id === commitment._id ? updated : c)));
-    }
+    const prevCommitments = commitments;
+    const overdueIso = new Date().toISOString();
+    setCommitments((prev) =>
+      prev.map((c) => (c._id === commitment._id ? { ...c, markedOverdueAt: overdueIso } : c))
+    );
     markAck('commitmate_ack_sent_reminders', reminder._id, setAckSentIds);
     markAck('commitmate_ack_followup_reminders', reminder._id, setAckFollowupIds);
+
+    try {
+      const updated = await updateCommitment(commitment._id, { markedOverdueAt: overdueIso });
+      if (updated) {
+        setCommitments((prev) => prev.map((c) => (c._id === commitment._id ? updated : c)));
+      }
+    } catch (err) {
+      setCommitments(prevCommitments);
+      setError(getApiErrorMessage(err, 'Failed to mark commitment overdue.'));
+    }
   }
 
   function requireAuthForAction(action) {
@@ -354,7 +373,19 @@ export function Dashboard() {
 
   async function handleToggleComplete(item) {
     const nextStatus = item.status === 'completed' ? 'pending' : 'completed';
+    const prevCommitments = commitments;
+    const optimistic = {
+      ...item,
+      status: nextStatus,
+      ...(nextStatus === 'completed' ? { markedOverdueAt: null } : {}),
+    };
+
     setError('');
+    setCommitments((prev) => prev.map((c) => (c._id === item._id ? optimistic : c)));
+    if (selectedCommitment?._id === item._id) {
+      setSelectedCommitment(optimistic);
+    }
+
     try {
       const updated = await updateCommitment(item._id, { status: nextStatus });
       if (updated) {
@@ -364,25 +395,39 @@ export function Dashboard() {
         }
       }
     } catch (err) {
+      setCommitments(prevCommitments);
+      if (selectedCommitment?._id === item._id) {
+        setSelectedCommitment(item);
+      }
       setError(getApiErrorMessage(err, 'Failed to update commitment status.'));
     }
   }
 
   async function handleDelete(id) {
+    const prevCommitments = commitments;
+    const prevSelected = selectedCommitment;
     setError('');
+    setCommitments((prev) => prev.filter((item) => item._id !== id));
+    if (selectedCommitment?._id === id) {
+      setSelectedCommitment(null);
+    }
+
     try {
       await deleteCommitment(id);
-      setCommitments((prev) => prev.filter((item) => item._id !== id));
-      if (selectedCommitment?._id === id) {
-        setSelectedCommitment(null);
-      }
     } catch (err) {
+      setCommitments(prevCommitments);
+      setSelectedCommitment(prevSelected);
       setError(getApiErrorMessage(err, 'Failed to delete commitment.'));
     }
   }
 
   async function handleCancelReminder(reminderId) {
+    const prevReminders = reminders;
     setError('');
+    setReminders((prev) =>
+      prev.map((r) => (r._id === reminderId ? { ...r, status: 'cancelled' } : r))
+    );
+
     try {
       const updated = await cancelReminder(reminderId);
       if (updated) {
@@ -391,6 +436,7 @@ export function Dashboard() {
         );
       }
     } catch (err) {
+      setReminders(prevReminders);
       setError(getApiErrorMessage(err, 'Failed to cancel reminder.'));
     }
   }

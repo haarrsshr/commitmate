@@ -118,7 +118,7 @@ export async function processDueReminders({
   return results;
 }
 
-export function startReminderWorker({ env, intervalMs = 60_000 }) {
+export function startReminderWorker({ env, intervalMs = 15_000 }) {
   let running = false;
 
   const timer = setInterval(async () => {
